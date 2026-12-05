@@ -169,7 +169,7 @@ services:
   crowdsec:
     image: crowdsecurity/crowdsec:v1.8.1
     container_name: netbird-crowdsec
-    restart: unless-stopped
+    restart: always
     networks: [netbird]
     environment:
       COLLECTIONS: "crowdsecurity/linux crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"
