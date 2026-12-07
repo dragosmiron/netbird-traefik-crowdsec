@@ -21,14 +21,14 @@ docker compose stop netbird-server
 # 2. Locate the volume mountpoint:
 VOLUME_DIR="$(docker volume inspect $(docker compose ps -q netbird-server | xargs docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/netbird"}}{{.Name}}{{end}}{{end}}') -f '{{.Mountpoint}}')"
 
-# 3. Create backup archive:
-tar -czvf netbird-backup-$(date +%F).tar.gz -C "${VOLUME_DIR}" store.db idp.db
+# 3. Create encrypted backup archive:
+tar -czf - -C "${VOLUME_DIR}" store.db idp.db | gpg -c --cipher-algo AES256 -o netbird-backup-$(date +%F).tar.gz.gpg
 
 # 4. Restart server:
 docker compose start netbird-server
 ```
 
-Save the `.tar.gz` archive and your `encryptionKey` securely off-site.
+Save the `.tar.gz.gpg` archive and your `encryptionKey` in separate secure off-site locations.
 
 ---
 
@@ -50,7 +50,7 @@ docker compose stop netbird-server
 
 # 2. Extract database files into the volume:
 VOLUME_DIR="$(docker volume inspect $(docker compose ps -q netbird-server | xargs docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/netbird"}}{{.Name}}{{end}}{{end}}') -f '{{.Mountpoint}}')"
-tar -xzvf netbird-backup-YYYY-MM-DD.tar.gz -C "${VOLUME_DIR}/"
+gpg -d netbird-backup-YYYY-MM-DD.tar.gz.gpg | tar -xzvf - -C "${VOLUME_DIR}/"
 chown -R root:root "${VOLUME_DIR}/"*.db
 
 # 3. Restart server:

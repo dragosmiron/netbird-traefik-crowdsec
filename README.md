@@ -1,6 +1,6 @@
-# NetBird Docker Stack (with Traefik v3.6 & CrowdSec AppSec WAF)
+# NetBird Docker Stack (with Traefik v3.8 & CrowdSec AppSec WAF)
 
-Production-ready deployment configuration for self-hosting the [NetBird](https://netbird.io/) zero-trust mesh network, protected by **Traefik v3.6** with automatic Let's Encrypt TLS and **CrowdSec AppSec WAF**.
+Single-node deployment configuration for self-hosting the [NetBird](https://netbird.io/) zero-trust mesh network (SQLite + embedded IdP), protected by **Traefik v3.8** with automatic Let's Encrypt TLS and **CrowdSec AppSec WAF**.
 
 ---
 
@@ -9,7 +9,7 @@ Production-ready deployment configuration for self-hosting the [NetBird](https:/
 | Feature | Standard Quickstart Install | This Hardened Stack |
 | :--- | :--- | :--- |
 | **Edge Protection** | Unprotected raw edge exposure | **CrowdSec AppSec WAF** drops malicious probes (`.env`, SQLi, API abuse) with 403 Forbidden |
-| **TLS & gRPC** | Basic or manual reverse proxy | **Traefik v3.6** with automatic Let's Encrypt TLS & tuned zero-timeout gRPC streams |
+| **TLS & gRPC** | Basic or manual reverse proxy | **Traefik v3.8** with automatic Let's Encrypt TLS & tuned zero-timeout gRPC streams |
 | **Secrets & Keys** | Manual generation / plain secrets | **Zero-touch**: Cryptographic auth secrets, encryption keys, and bouncer tokens auto-generated |
 | **OS Security** | Default OS settings | **`bootstrap-os.sh`** configures UFW firewall, Fail2ban 24h jail, and kernel hardening |
 | **Reverse Proxy** | Manual configuration | **Built-in TCP passthrough** for NetBird's public resource ingress with automatic TLS-ALPN-01 |
@@ -46,9 +46,9 @@ Add the DNS **A records** in your DNS provider (e.g. Cloudflare, Porkbun, Namech
 Prepares a fresh Ubuntu/Debian VPS with hardened SSH, UFW firewall, Fail2ban, and Docker:
 
 ```bash
-# Optional: customize SSH port (default is 39422)
-export SSH_PORT=39422
-sudo bash bootstrap-os.sh
+# Set your real SSH port (example: 2222; or put SSH_PORT=2222 in .env)
+export SSH_PORT=2222
+sudo -E bash bootstrap-os.sh
 ```
 
 ### 3. Deploy Stack
@@ -68,12 +68,7 @@ Run a full automated update (creates a configuration backup, pulls latest contai
 
 **Directly on the VPS:**
 ```bash
-cd /home/deploy && ./deploy.sh --update
-```
-
-**Remotely from your local machine:**
-```bash
-./deploy.sh --remote root@racknerd --update
+cd /opt/netbird && ./deploy.sh --update
 ```
 
 ### Update CrowdSec Security Rules & Threat Intelligence
@@ -101,13 +96,28 @@ curl -ks -I https://netbird.yourdomain.com/.env
 
 ---
 
+## Optional: Out-of-Band Homelab Monitoring (Gatus)
+
+Enable **Gatus** (`twinproduction/gatus:v5.38.0`) via the `monitoring` Docker Compose profile to detect homelab power, router, or ISP outages via a passive heartbeat:
+
+1. **DNS:** Add a **DNS-only (Grey Cloud)** `A` record (e.g., `status.yourdomain.com`) pointing to your VPS IPv4.
+2. **Environment (`.env`):** Set `GATUS_DOMAIN=status.yourdomain.com`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`, then run `./deploy.sh` (which sets `COMPOSE_PROFILES=monitoring`, generates `GATUS_HEARTBEAT_TOKEN`, and creates `gatus.yaml` from `configs/gatus.yaml.example`).
+3. **Homelab Heartbeat:** Have your LAN host (`nanopineo2`) send a `POST` every 60s:
+   ```bash
+   curl -fsS -X POST "https://status.yourdomain.com/api/v1/endpoints/homelab_heartbeat/external?success=true" \
+     -H "Authorization: Bearer <GATUS_HEARTBEAT_TOKEN>"
+   ```
+
+---
+
 ## Pinned Versions
 
-- **NetBird Dashboard:** `netbirdio/dashboard:v2.92.0`
-- **NetBird Server:** `netbirdio/netbird-server:0.80.0`
-- **NetBird Reverse Proxy:** `netbirdio/reverse-proxy:0.80.0`
-- **Traefik Reverse Proxy:** `traefik:v3.6`
-- **CrowdSec IPS & WAF:** `crowdsecurity/crowdsec:v1.8.1`
+- **NetBird Dashboard:** `netbirdio/dashboard:v2.100.0`
+- **NetBird Server:** `netbirdio/netbird-server:0.84.1`
+- **NetBird Reverse Proxy:** `netbirdio/reverse-proxy:0.84.1`
+- **Traefik Reverse Proxy:** `traefik:v3.8.0`
+- **CrowdSec IPS & WAF:** `crowdsecurity/crowdsec:v1.8.2`
+- **Gatus Status & Alerting (optional):** `twinproduction/gatus:v5.38.0`
 
 ---
 

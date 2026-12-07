@@ -6,27 +6,9 @@ set -euo pipefail
 #   1. Running from scratch on a blank VPS (requires NETBIRD_DOMAIN)
 #   2. Running on an existing VPS (safely detects domain and updates containers without overwriting)
 #   3. One-command automated stack updates via --update
-#   4. Remote execution via --remote <ssh-target> [--update]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
-
-# Remote execution delegation
-if [[ "${1:-}" == "--remote" ]]; then
-  REMOTE_TARGET="${2:-}"
-  if [[ -z "${REMOTE_TARGET}" ]]; then
-    echo "[ERROR] Missing remote SSH host! Usage: ./deploy.sh --remote user@host [--update]" >&2
-    exit 1
-  fi
-  shift 2
-  REMOTE_ACTION="${*:-}"
-  REMOTE_DIR="${REMOTE_DIR:-/home/deploy}"
-  echo "==> [NetBird] Delegating deployment/update to remote host: ${REMOTE_TARGET} (${REMOTE_DIR})..."
-  # Sync deploy.sh and docker-compose.yml to remote directory
-  scp "${SCRIPT_DIR}/deploy.sh" "${SCRIPT_DIR}/docker-compose.yml" "${REMOTE_TARGET}:${REMOTE_DIR}/"
-  ssh "${REMOTE_TARGET}" "chmod +x ${REMOTE_DIR}/deploy.sh && cd ${REMOTE_DIR} && ./deploy.sh ${REMOTE_ACTION}"
-  exit 0
-fi
 
 # Dedicated option for full one-command stack update
 if [[ "${1:-}" == "--update" ]] || [[ "${1:-}" == "--upgrade" ]]; then
@@ -36,11 +18,15 @@ if [[ "${1:-}" == "--update" ]] || [[ "${1:-}" == "--upgrade" ]]; then
   BACKUP_DIR="../$(basename "${PWD}").bak-$(date +%Y%m%d%H%M%S)"
   echo "    --> Backing up current configuration to ${BACKUP_DIR}..."
   mkdir -p "${BACKUP_DIR}"
-  for f in .env config.yaml dashboard.env proxy.env traefik-dynamic.yaml docker-compose.yml crowdsec; do
+  chmod 700 "${BACKUP_DIR}"
+  for f in .env config.yaml dashboard.env proxy.env gatus.yaml traefik-dynamic.yaml docker-compose.yml crowdsec; do
     if [[ -e "${f}" ]]; then
       cp -a "${f}" "${BACKUP_DIR}/"
     fi
   done
+  while IFS= read -r old_bak; do
+    rm -rf -- "${old_bak}"
+  done < <(ls -1dt "../$(basename "${PWD}").bak-"* 2>/dev/null | tail -n +6)
 
   # 2. Pull latest container images
   echo "    --> Pulling latest container images..."
@@ -101,12 +87,16 @@ fi
 # 1. Detect domain if already configured on an existing deployment
 EXISTING_DOMAIN=""
 EXISTING_EMAIL=""
+EXISTING_GATUS_DOMAIN=""
 if [[ -f .env ]]; then
   if grep -q "^NETBIRD_DOMAIN=" .env; then
     EXISTING_DOMAIN="$(grep "^NETBIRD_DOMAIN=" .env | cut -d "=" -f2- | tr -d " \"'" )"
   fi
   if grep -q "^LETSENCRYPT_EMAIL=" .env; then
     EXISTING_EMAIL="$(grep "^LETSENCRYPT_EMAIL=" .env | cut -d "=" -f2- | tr -d " \"'" )"
+  fi
+  if grep -q "^GATUS_DOMAIN=" .env; then
+    EXISTING_GATUS_DOMAIN="$(grep "^GATUS_DOMAIN=" .env | cut -d "=" -f2- | tr -d " \"'" )"
   fi
 fi
 
@@ -121,6 +111,7 @@ fi
 # 2. Determine active domain (CLI variable takes precedence, otherwise existing deployment)
 DOMAIN="${NETBIRD_DOMAIN:-${EXISTING_DOMAIN}}"
 LE_EMAIL="${LETSENCRYPT_EMAIL:-${EXISTING_EMAIL}}"
+GATUS_DOMAIN_VAL="${GATUS_DOMAIN:-${EXISTING_GATUS_DOMAIN}}"
 
 # 3. If no domain is configured and none was provided, FAIL WITH HOW-TO GUIDE
 if [[ -z "${DOMAIN}" ]]; then
@@ -241,6 +232,42 @@ if [[ ! -f config.yaml ]]; then
     chmod 600 config.yaml
   else
     echo "    [WARN] config.yaml missing and configs/config.yaml.example not found." >&2
+  fi
+fi
+
+# 8. Configure optional Gatus out-of-band monitoring if GATUS_DOMAIN is set
+if [[ -n "${GATUS_DOMAIN_VAL}" ]]; then
+  echo "    --> Configuring Gatus monitoring for domain: ${GATUS_DOMAIN_VAL}..."
+  if ! grep -q "^GATUS_DOMAIN=" .env; then
+    echo "GATUS_DOMAIN=${GATUS_DOMAIN_VAL}" >> .env
+  fi
+  if ! grep -q "^COMPOSE_PROFILES=" .env; then
+    echo "COMPOSE_PROFILES=monitoring" >> .env
+  fi
+  if ! grep -q "^GATUS_HEARTBEAT_TOKEN=" .env; then
+    echo "GATUS_HEARTBEAT_TOKEN=$(openssl rand -hex 32)" >> .env
+  fi
+  if [[ -n "${TELEGRAM_BOT_TOKEN:-}" ]]; then
+    if ! grep -q "^TELEGRAM_BOT_TOKEN=" .env; then
+      echo "TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}" >> .env
+    fi
+  elif ! grep -q "^TELEGRAM_BOT_TOKEN=.\+" .env; then
+    echo "    [WARN] TELEGRAM_BOT_TOKEN is not set in .env; Gatus Telegram alerts will not fire until configured." >&2
+  fi
+  if [[ -n "${TELEGRAM_CHAT_ID:-}" ]]; then
+    if ! grep -q "^TELEGRAM_CHAT_ID=" .env; then
+      echo "TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}" >> .env
+    fi
+  elif ! grep -q "^TELEGRAM_CHAT_ID=.\+" .env; then
+    echo "    [WARN] TELEGRAM_CHAT_ID is not set in .env; Gatus Telegram alerts will not fire until configured." >&2
+  fi
+  if [[ ! -f gatus.yaml ]]; then
+    if [[ -f configs/gatus.yaml.example ]]; then
+      cp configs/gatus.yaml.example gatus.yaml
+      chmod 644 gatus.yaml
+    else
+      echo "    [WARN] gatus.yaml missing and configs/gatus.yaml.example not found." >&2
+    fi
   fi
 fi
 

@@ -1,7 +1,7 @@
 services:
   # Traefik reverse proxy (automatic TLS via Let's Encrypt)
   traefik:
-    image: traefik:v3.6
+    image: traefik:v3.8.0
     container_name: netbird-traefik
     restart: unless-stopped
     depends_on:
@@ -13,10 +13,13 @@ services:
     command:
       # Plugins
       - "--experimental.plugins.bouncer.modulename=github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
-      - "--experimental.plugins.bouncer.version=v1.6.0"
+      - "--experimental.plugins.bouncer.version=v1.7.1"
       # Logging
       - "--log.level=INFO"
       - "--accesslog=true"
+      - "--accesslog.filepath=/var/log/traefik/access.log"
+      - "--accesslog.format=json"
+      - "--ping=true"
       # Docker provider
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
@@ -46,16 +49,27 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - netbird_traefik_letsencrypt:/letsencrypt
+      - traefik_logs:/var/log/traefik
       - ./traefik-dynamic.yaml:/etc/traefik/dynamic.yaml:ro
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
     logging:
       driver: "json-file"
       options:
-        max-size: "500m"
-        max-file: "2"
+        max-size: "50m"
+        max-file: "3"
 
   # UI dashboard
   dashboard:
-    image: netbirdio/dashboard:v2.92.0
+    image: netbirdio/dashboard:v2.100.0
     container_name: netbird-dashboard
     restart: unless-stopped
     networks: [netbird]
@@ -69,7 +83,7 @@ services:
       - traefik.http.routers.netbird-dashboard.tls.certresolver=letsencrypt
       - traefik.http.routers.netbird-dashboard.service=dashboard
       - traefik.http.routers.netbird-dashboard.priority=1
-      - traefik.http.routers.netbird-dashboard.middlewares=netbird-dashboard-crowdsec@docker
+      - traefik.http.routers.netbird-dashboard.middlewares=netbird-dashboard-crowdsec@docker,security-headers@file
       - traefik.http.services.dashboard.loadbalancer.server.port=80
       # CrowdSec Middleware definition
       - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.enabled=true
@@ -81,15 +95,19 @@ services:
       - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecAppsecHost=crowdsec:7422
       - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecAppsecFailureBlock=true
       - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecAppsecUnreachableBlock=true
+    deploy:
+      resources:
+        limits:
+          memory: 256m
     logging:
       driver: "json-file"
       options:
-        max-size: "500m"
-        max-file: "2"
+        max-size: "50m"
+        max-file: "3"
 
   # Combined server (Management + Signal + Relay + STUN)
   netbird-server:
-    image: netbirdio/netbird-server:0.80.0
+    image: netbirdio/netbird-server:0.84.1
     container_name: netbird-server
     restart: unless-stopped
     networks: [netbird]
@@ -121,21 +139,25 @@ services:
       - traefik.http.routers.netbird-dashboard-api.tls=true
       - traefik.http.routers.netbird-dashboard-api.tls.certresolver=letsencrypt
       - traefik.http.routers.netbird-dashboard-api.service=netbird-server
-      - traefik.http.routers.netbird-dashboard-api.middlewares=netbird-dashboard-crowdsec@docker
+      - traefik.http.routers.netbird-dashboard-api.middlewares=netbird-dashboard-crowdsec@docker,security-headers@file
       - traefik.http.routers.netbird-dashboard-api.priority=110
       # Services
       - traefik.http.services.netbird-server.loadbalancer.server.port=80
       - traefik.http.services.netbird-server-h2c.loadbalancer.server.port=80
       - traefik.http.services.netbird-server-h2c.loadbalancer.server.scheme=h2c
+    deploy:
+      resources:
+        limits:
+          memory: 512m
     logging:
       driver: "json-file"
       options:
-        max-size: "500m"
-        max-file: "2"
+        max-size: "50m"
+        max-file: "3"
 
   # NetBird Proxy - exposes internal resources to the internet
   proxy:
-    image: netbirdio/reverse-proxy:0.80.0
+    image: netbirdio/reverse-proxy:0.84.1
     container_name: netbird-proxy
     ports:
     - 51820:51820/udp
@@ -160,24 +182,29 @@ services:
       - traefik.tcp.routers.proxy-passthrough.priority=1
       - traefik.tcp.services.proxy-tls.loadbalancer.server.port=8443
       - traefik.tcp.services.proxy-tls.loadbalancer.serverstransport=pp-v2@file
+    deploy:
+      resources:
+        limits:
+          memory: 256m
     logging:
       driver: "json-file"
       options:
-        max-size: "500m"
-        max-file: "2"
+        max-size: "50m"
+        max-file: "3"
 
   crowdsec:
-    image: crowdsecurity/crowdsec:v1.8.1
+    image: crowdsecurity/crowdsec:v1.8.2
     container_name: netbird-crowdsec
     restart: always
     networks: [netbird]
     environment:
-      COLLECTIONS: "crowdsecurity/linux crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"
+      COLLECTIONS: "crowdsecurity/linux crowdsecurity/traefik crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"
       BOUNCER_KEY_netbird_dashboard: "${CROWDSEC_DASHBOARD_BOUNCER_KEY}"
       BOUNCER_KEY_netbird_proxy: "${CROWDSEC_PROXY_BOUNCER_KEY}"
     volumes:
       - ./crowdsec:/etc/crowdsec
       - crowdsec_db:/var/lib/crowdsec/data
+      - traefik_logs:/var/log/traefik:ro
     healthcheck:
       test: ["CMD-SHELL", "cscli lapi status >/dev/null 2>&1 && bash -c '</dev/tcp/127.0.0.1/7422'"]
       interval: 10s
@@ -186,17 +213,58 @@ services:
       start_period: 30s
     labels:
       - traefik.enable=false
+    deploy:
+      resources:
+        limits:
+          memory: 512m
     logging:
       driver: "json-file"
       options:
-        max-size: "500m"
-        max-file: "2"
+        max-size: "50m"
+        max-file: "3"
+
+  # Out-of-band homelab monitoring (Gatus) - opt-in via COMPOSE_PROFILES=monitoring
+  gatus:
+    image: twinproduction/gatus:v5.38.0
+    container_name: netbird-gatus
+    restart: unless-stopped
+    networks: [netbird]
+    profiles: ["monitoring"]
+    environment:
+      GATUS_CONFIG_PATH: /config/config.yaml
+      GATUS_HEARTBEAT_TOKEN: ${GATUS_HEARTBEAT_TOKEN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./gatus.yaml:/config/config.yaml:ro
+      - gatus_data:/data
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.gatus.rule=Host(`${GATUS_DOMAIN:-}`)
+      - traefik.http.routers.gatus.entrypoints=websecure
+      - traefik.http.routers.gatus.tls=true
+      - traefik.http.routers.gatus.tls.certresolver=letsencrypt
+      - traefik.http.routers.gatus.service=gatus
+      - traefik.http.routers.gatus.priority=10
+      - traefik.http.routers.gatus.middlewares=netbird-dashboard-crowdsec@docker,security-headers@file
+      - traefik.http.services.gatus.loadbalancer.server.port=8080
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
 
 volumes:
   netbird_data:
   netbird_traefik_letsencrypt:
   netbird_proxy_certs:
   crowdsec_db:
+  traefik_logs:
+  gatus_data:
 
 networks:
   netbird:

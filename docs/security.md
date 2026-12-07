@@ -9,7 +9,7 @@ This stack implements defense-in-depth across the host OS, network ingress, and 
 - **SSH Hardening**:
   - Root password login and keyboard-interactive authentication are locked (`PermitRootLogin prohibit-password`, `PasswordAuthentication no`).
   - Strict connection throttling: SSH daemon disconnects sessions after 3 failed attempts (`MaxAuthTries 3`).
-  - Custom non-standard SSH port configurable via `SSH_PORT` (default: `39422`).
+  - Custom non-standard SSH port configurable via `SSH_PORT` (or `.env`, example: `2222`).
 - **Fail2ban 24-Hour Firewall Ban**:
   - Aggressive jail (`maxretry = 3`, `findtime = 10m`, `bantime = 24h`).
   - Offending IPs failing authentication 3 times are immediately dropped at the firewall level for 24 hours.
@@ -26,17 +26,17 @@ This stack implements defense-in-depth across the host OS, network ingress, and 
 
 ---
 
-## 2. Edge Reverse Proxy (Traefik v3.6)
+## 2. Edge Reverse Proxy (Traefik v3.8)
 
 - **Automated TLS**: Auto-provisions and renews Let's Encrypt certificates via TLS-ALPN-01 / HTTP challenges.
-- **Long-Lived gRPC Connections**: Configured with zero transport timeouts for uninterrupted streaming with NetBird management and signal exchange.
+- **Long-Lived gRPC Connections**: `websecure` uses zero transport timeouts so gRPC streams never drop (trade-off: no slow-client timeout on dashboard/API routes).
 - **CrowdSec Traefik Bouncer Plugin**: Runs in Stream Mode, querying local CrowdSec API every 15 seconds to cache decisions in memory for sub-millisecond request validation.
 
 ---
 
 ## 3. Application Security & WAF (CrowdSec AppSec)
 
-- **Layer 7 AppSec Inspection**: Inbound HTTP and API requests pass through CrowdSec's AppSec engine on port `7422`.
+- **Layer 7 AppSec Inspection**: Inbound HTTP and API requests pass through CrowdSec's AppSec engine on port `7422` (fail-closed via `crowdsecAppsecUnreachableBlock: true`: if CrowdSec is down, proxied HTTP requests are blocked).
 - **Virtual Patching**: Blocks exploits, SQLi, XSS, and directory probes (`.env`, `/.git`, path traversal) with `403 Forbidden` before they reach NetBird.
 - **Behavioral Rate Limiting**:
   - `crowdsecurity/http-generic-bf`: Automatically bans clients attempting high-frequency brute-force attacks against API/login routes.
@@ -50,7 +50,7 @@ This stack implements defense-in-depth across the host OS, network ingress, and 
 If deploying on RHEL, Fedora, Rocky, or Arch instead of using `bootstrap-os.sh`:
 ```bash
 # Example for firewalld:
-sudo firewall-cmd --permanent --add-port=39422/tcp  # Custom SSH port
+sudo firewall-cmd --permanent --add-port=2222/tcp   # Custom SSH port (match SSH_PORT)
 sudo firewall-cmd --permanent --add-port=80/tcp     # ACME / HTTP
 sudo firewall-cmd --permanent --add-port=443/tcp    # HTTPS / Websecure
 sudo firewall-cmd --permanent --add-port=443/udp    # HTTP/3 / QUIC

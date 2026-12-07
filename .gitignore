@@ -9,6 +9,7 @@ Thumbs.db
 config.yaml
 proxy.env
 dashboard.env
+gatus.yaml
 !configs/*.example
 
 # Persistent Storage, Databases & Logs
