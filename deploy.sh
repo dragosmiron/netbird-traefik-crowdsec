@@ -288,4 +288,8 @@ done
 echo "==> [NetBird] Status:"
 docker compose ps
 
+if [[ -n "${GATUS_DOMAIN_VAL}" ]]; then
+  echo "    --> Gatus is exposed on 127.0.0.1:${GATUS_PORT:-8080} and can be exposed through a Cloudflare Tunnel (cloudflared)."
+fi
+
 echo "==> [NetBird] Deployment finished successfully."

@@ -19,3 +19,12 @@ external-endpoints:
         success-threshold: 1
         send-on-resolved: true
         description: "No heartbeat from nanopineo2 for 3m (power, router, or ISP outage)"
+
+# Gatus v5.38.0 requires at least one entry in endpoints or suites
+endpoints:
+  - name: "NetBird Dashboard"
+    group: "VPS"
+    url: "http://dashboard:80"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"

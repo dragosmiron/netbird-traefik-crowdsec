@@ -117,6 +117,12 @@ services:
       - netbird_data:/var/lib/netbird
       - ./config.yaml:/etc/netbird/config.yaml
     command: ["--config", "/etc/netbird/config.yaml"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/80"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
     labels:
       - traefik.enable=true
       # gRPC router (needs h2c backend for HTTP/2 cleartext)
@@ -165,7 +171,7 @@ services:
     networks: [netbird]
     depends_on:
       netbird-server:
-        condition: service_started
+        condition: service_healthy
       crowdsec:
         condition: service_healthy
     env_file:
@@ -235,19 +241,13 @@ services:
       GATUS_HEARTBEAT_TOKEN: ${GATUS_HEARTBEAT_TOKEN:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    ports:
+      - "127.0.0.1:${GATUS_PORT:-8080}:8080"
     volumes:
       - ./gatus.yaml:/config/config.yaml:ro
       - gatus_data:/data
     labels:
-      - traefik.enable=true
-      - traefik.http.routers.gatus.rule=Host(`${GATUS_DOMAIN:-}`)
-      - traefik.http.routers.gatus.entrypoints=websecure
-      - traefik.http.routers.gatus.tls=true
-      - traefik.http.routers.gatus.tls.certresolver=letsencrypt
-      - traefik.http.routers.gatus.service=gatus
-      - traefik.http.routers.gatus.priority=10
-      - traefik.http.routers.gatus.middlewares=netbird-dashboard-crowdsec@docker,security-headers@file
-      - traefik.http.services.gatus.loadbalancer.server.port=8080
+      - traefik.enable=false
     deploy:
       resources:
         limits:

@@ -100,8 +100,8 @@ curl -ks -I https://netbird.yourdomain.com/.env
 
 Enable **Gatus** (`twinproduction/gatus:v5.38.0`) via the `monitoring` Docker Compose profile to detect homelab power, router, or ISP outages via a passive heartbeat:
 
-1. **DNS:** Add a **DNS-only (Grey Cloud)** `A` record (e.g., `status.yourdomain.com`) pointing to your VPS IPv4.
-2. **Environment (`.env`):** Set `GATUS_DOMAIN=status.yourdomain.com`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`, then run `./deploy.sh` (which sets `COMPOSE_PROFILES=monitoring`, generates `GATUS_HEARTBEAT_TOKEN`, and creates `gatus.yaml` from `configs/gatus.yaml.example`).
+1. **Environment (`.env`):** Set `GATUS_DOMAIN=status.yourdomain.com`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`, then run `./deploy.sh` (which sets `COMPOSE_PROFILES=monitoring`, generates `GATUS_HEARTBEAT_TOKEN`, and creates `gatus.yaml` from `configs/gatus.yaml.example`).
+2. **Expose via Cloudflare Tunnel (`cloudflared`):** Gatus binds to `127.0.0.1:8080` (configurable via `GATUS_PORT`). Point your `cloudflared` public hostname (`status.yourdomain.com`) to `http://127.0.0.1:8080` (optionally behind Cloudflare Access).
 3. **Homelab Heartbeat:** Have your LAN host (`nanopineo2`) send a `POST` every 60s:
    ```bash
    curl -fsS -X POST "https://status.yourdomain.com/api/v1/endpoints/homelab_heartbeat/external?success=true" \
