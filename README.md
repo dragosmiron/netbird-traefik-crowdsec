@@ -116,7 +116,7 @@ Enable **Gatus** (`twinproduction/gatus:v5.38.0`) via the `monitoring` Docker Co
 - **NetBird Server:** `netbirdio/netbird-server:0.85.1`
 - **NetBird Reverse Proxy:** `netbirdio/reverse-proxy:0.85.1`
 - **Traefik Reverse Proxy:** `traefik:v3.8.2`
-- **CrowdSec IPS & WAF:** `crowdsecurity/crowdsec:v1.8.2`
+- **CrowdSec IPS & WAF:** `crowdsecurity/crowdsec:v1.8.3`
 - **Gatus Status & Alerting (optional):** `twinproduction/gatus:v5.38.0`
 
 ---
