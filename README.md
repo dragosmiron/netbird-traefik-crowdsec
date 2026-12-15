@@ -112,7 +112,7 @@ Enable **Gatus** (`twinproduction/gatus:v5.38.0`) via the `monitoring` Docker Co
 
 ## Pinned Versions
 
-- **NetBird Dashboard:** `netbirdio/dashboard:v2.101.0`
+- **NetBird Dashboard:** `netbirdio/dashboard:v2.102.1`
 - **NetBird Server:** `netbirdio/netbird-server:0.85.1`
 - **NetBird Reverse Proxy:** `netbirdio/reverse-proxy:0.85.1`
 - **Traefik Reverse Proxy:** `traefik:v3.8.2`
