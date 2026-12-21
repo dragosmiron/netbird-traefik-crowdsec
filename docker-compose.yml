@@ -163,7 +163,7 @@ services:
 
   # NetBird Proxy - exposes internal resources to the internet
   proxy:
-    image: netbirdio/reverse-proxy:0.85.1
+    image: netbirdio/reverse-proxy:0.85.2
     container_name: netbird-proxy
     ports:
     - 51820:51820/udp
