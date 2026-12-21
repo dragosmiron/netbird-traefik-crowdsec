@@ -69,7 +69,7 @@ services:
 
   # UI dashboard
   dashboard:
-    image: netbirdio/dashboard:v2.102.1
+    image: netbirdio/dashboard:v2.103.1
     container_name: netbird-dashboard
     restart: unless-stopped
     networks: [netbird]
