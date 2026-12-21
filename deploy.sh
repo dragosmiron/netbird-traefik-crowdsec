@@ -101,7 +101,7 @@ if [[ -f .env ]]; then
 fi
 
 if [[ -z "${EXISTING_DOMAIN}" ]] && [[ -f dashboard.env ]] && grep -q "^NETBIRD_MGMT_API_ENDPOINT=" dashboard.env; then
-  EXISTING_DOMAIN="$(grep "^NETBIRD_MGMT_API_ENDPOINT=" dashboard.env | cut -d "=" -f2- | sed -e "s|https://||" -e "s|http://||" -e "s|/.*||" | tr -d " \"'" )"
+  EXISTING_DOMAIN="$(grep "^NETBIRD_MGMT_API_ENDPOINT=" dashboard.env | cut -d "=" -f2- | sed -E -e "s|https?://||" -e "s|/.*||" | tr -d " \"'" )"
 fi
 
 if [[ -z "${EXISTING_EMAIL}" ]] && [[ -f docker-compose.yml ]] && grep -q "certificatesresolvers.letsencrypt.acme.email=" docker-compose.yml; then
